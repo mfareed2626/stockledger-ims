@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StockLedger — Retail Inventory &amp; Billing</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap">
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">StockLedger</div>
+    <div class="muted">HKBK STORE · v2.0</div>
+    <nav id="nav" aria-label="Main"></nav>
+    <div class="sidebar-foot">FastAPI REST + SQLite ACID · 4-Table Schema · FK ON</div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div>
+        <h1 id="page-title"></h1>
+        <div class="muted" id="page-sub"></div>
+      </div>
+      <div class="row">
+        <span class="pill mono">HS256 · Active</span>
+        <strong id="user-name"></strong>
+        <span class="pill pill-accent" id="user-role"></span>
+        <button class="btn btn-sm" id="sign-out">Sign Out</button>
+      </div>
+    </header>
+    <main class="content" id="view"></main>
+  </div>
+
+  <div class="backdrop" id="backdrop"></div>
+  <div class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+    <div class="drawer-head">
+      <h2 id="drawer-title"></h2>
+      <button class="btn btn-sm no-print" id="drawer-close">Close</button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+  </div>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/dashboard.js"></script>
+  <script src="/js/inventory.js"></script>
+  <script src="/js/pos.js"></script>
+  <script src="/js/ledger.js"></script>
+  <script src="/js/users.js"></script>
+  <script src="/js/viva_qa.js"></script>
+  <script>
+    const ALL = ["ADMIN", "OWNER", "STAFF"];
+    const NAV = [
+      ["Operations", [
+        ["dashboard", "Dashboard & Analytics", ["ADMIN", "OWNER"], "M4 20V10M10 20V4M16 20v-7M22 20H2"],
+        ["inventory", "Inventory Catalog", ALL, "M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"],
+        ["pos", "POS Billing", ALL, "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"],
+        ["ledger", "Sales & Customers", ALL, "M5 4h14v16H5zM9 4v16M12 9h4M12 13h4"]
+      ]],
+      ["Administration", [
+        ["users", "User Management", ["ADMIN"], "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0"]
+      ]],
+      ["Documentation & QA", [
+        ["viva", "Architecture & Research", ALL, "M4 5a8 3 0 0 1 8 0 8 3 0 0 1 8 0v14a8 3 0 0 0-8 0 8 3 0 0 0-8 0zM12 5v14"]
+      ]]
+    ];
+
+    function allowedViews() {
+      return NAV.flatMap(([, items]) => items)
+        .filter((item) => item[2].includes(session.user.role))
+        .map((item) => item[0]);
+    }
+
+    function renderNav() {
+      document.getElementById("nav").innerHTML = NAV.map(([group, items]) => {
+        const links = items.filter((item) => item[2].includes(session.user.role))
+          .map(([id, label, , path]) =>
+            `<button class="nav-link" data-view="${id}">${icon(path, 18)}${esc(label)}</button>`)
+          .join("");
+        return links && `<div class="nav-title">${esc(group)}</div>${links}`;
+      }).join("");
+    }
+
+    async function showView() {
+      const allowed = allowedViews();
+      let id = location.hash.slice(1);
+      if (!allowed.includes(id)) id = canManage() ? "dashboard" : "pos";
+      closeDrawer();
+      document.querySelectorAll(".nav-link").forEach((link) =>
+        link.classList.toggle("active", link.dataset.view === id));
+
+      // A fresh element per visit stops slow, stale renders from appearing.
+      const element = document.createElement("div");
+      element.className = "stack";
+      document.getElementById("view").replaceChildren(element);
+
+      const view = Views[id];
+      document.getElementById("page-title").textContent = view?.title || "Screen unavailable";
+      document.getElementById("page-sub").textContent = view?.subtitle || "";
+      if (!view) {
+        element.innerHTML = `<div class="card empty">This screen could not be loaded.
+          Check that its script exists in <code>frontend/js</code>.</div>`;
+        return;
+      }
+      try {
+        await view.render(element);
+      } catch (error) {
+        element.innerHTML = `<div class="card empty">${esc(error.message)}</div>`;
+      }
+    }
+
+    async function start() {
+      if (!localStorage.getItem(TOKEN_KEY)) return signOut();
+      session.user = await api("/api/auth/me");
+      document.getElementById("user-name").textContent = session.user.full_name;
+      document.getElementById("user-role").textContent = session.user.role;
+      renderNav();
+      window.addEventListener("hashchange", showView);
+      await showView();
+    }
+
+    document.getElementById("nav").addEventListener("click", (event) => {
+      const link = event.target.closest(".nav-link");
+      if (link) location.hash = link.dataset.view;
+    });
+    document.getElementById("sign-out").addEventListener("click", signOut);
+    document.getElementById("drawer-close").addEventListener("click", closeDrawer);
+    document.getElementById("backdrop").addEventListener("click", closeDrawer);
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") closeDrawer();
+    });
+    start();
+  </script>
+</body>
+</html>

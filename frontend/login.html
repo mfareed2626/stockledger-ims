@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StockLedger — Retail Inventory &amp; Billing</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap">
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <main class="login">
+    <section class="login-brand">
+      <div class="logo">
+        <svg width="38" height="38" viewBox="0 0 38 38" aria-hidden="true">
+          <rect width="38" height="38" rx="9" fill="#F5F3EE"/>
+          <path d="M10 9v20h19" fill="none" stroke="#1B4332" stroke-width="3" stroke-linecap="round"/>
+          <path d="M16 23v-6M21 23V12" stroke="#1B4332" stroke-width="3" stroke-linecap="round"/>
+          <path d="M26 23v-9" stroke="#D96B43" stroke-width="3" stroke-linecap="round"/>
+        </svg>
+        StockLedger
+      </div>
+      <p class="tagline">Counter Billing, Stock Control &amp; Daily Store Operations</p>
+      <div>
+        <div class="clock" id="clock">--:--:--</div>
+        <div id="date"></div>
+        <div class="terminal"><i></i>TERMINAL 01 · STORE ONLINE</div>
+      </div>
+    </section>
+
+    <section class="login-panel">
+      <div class="login-form">
+        <h1>Sign in</h1>
+        <form id="form" class="stack" novalidate>
+          <label class="field">Email
+            <input class="input" id="email" type="email" autocomplete="username" required>
+          </label>
+          <label class="field">Password
+            <input class="input" id="password" type="password" autocomplete="current-password" required>
+          </label>
+          <div class="field-error" id="error" role="alert"></div>
+          <button class="btn btn-primary btn-block" id="submit" type="submit">Sign In</button>
+        </form>
+        <h3>Quick sign-in</h3>
+        <button type="button" class="quick" data-email="admin@hkbkstore.in">
+          <span><strong>Admin — Rihab Shariff</strong><span class="muted">admin@hkbkstore.in</span></span>
+          <span class="pill">ADMIN</span>
+        </button>
+        <button type="button" class="quick" data-email="owner@hkbkstore.in">
+          <span><strong>Owner — N Mohammed Fareed</strong><span class="muted">owner@hkbkstore.in</span></span>
+          <span class="pill">OWNER</span>
+        </button>
+        <button type="button" class="quick" data-email="staff1@hkbkstore.in">
+          <span><strong>Staff — P Pavan Kumar</strong><span class="muted">staff1@hkbkstore.in</span></span>
+          <span class="pill">STAFF</span>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    function tick() {
+      const now = new Date();
+      const zone = { timeZone: "Asia/Kolkata" };
+      $("clock").textContent = now.toLocaleTimeString("en-IN", { ...zone, hour12: false });
+      $("date").textContent = now.toLocaleDateString("en-IN", {
+        ...zone, weekday: "long", day: "numeric", month: "long", year: "numeric"
+      }) + " · IST";
+    }
+    tick();
+    setInterval(tick, 1000);
+
+    async function signIn() {
+      $("error").textContent = "";
+      $("submit").disabled = true;
+      try {
+        const response = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: $("email").value.trim(), password: $("password").value })
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(typeof data.detail === "string"
+            ? data.detail
+            : "Enter a valid email and a password of at least 6 characters.");
+        }
+        localStorage.setItem("stockledger_token", data.access_token);
+        localStorage.setItem("stockledger_user", JSON.stringify(data.user));
+        window.location.assign("/index.html");
+      } catch (error) {
+        $("error").textContent = error instanceof TypeError
+          ? "Cannot reach the server. Check that uvicorn is running."
+          : error.message;
+      } finally {
+        $("submit").disabled = false;
+      }
+    }
+
+    $("form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      signIn();
+    });
+
+    document.querySelectorAll(".quick").forEach((card) => {
+      card.addEventListener("click", () => {
+        if ($("submit").disabled) return;
+        $("email").value = card.dataset.email;
+        $("password").value = "password123";
+        signIn();
+      });
+    });
+  </script>
+</body>
+</html>
